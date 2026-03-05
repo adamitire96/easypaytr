@@ -1,0 +1,60 @@
+import { useEffect, useState } from "react"; import { useNavigate, Link } from "react-router-dom"; import { supabase } from "@/integrations/supabase/client"; import { Shield, LogOut, Pickaxe, ArrowDownLeft, Info, Loader2, ShoppingCart, Users, Copy, Share2, Plane, Zap, Trophy, ChevronRight, UserCircle, Eye, EyeOff, Lock } from "lucide-react"; import ThemeToggle from "@/components/ThemeToggle"; import type { User } from "@supabase/supabase-js"; import WithdrawModal from "@/components/WithdrawModal"; import MiningModal from "@/components/MiningModal"; import BuyCouponModal from "@/components/BuyCouponModal"; import UpgradeLevelModal from "@/components/UpgradeLevelModal"; import TransactionReceiptModal from "@/components/TransactionReceiptModal"; import NotificationBell from "@/components/NotificationBell"; import ChatSupport from "@/components/ChatSupport"; import { useBalance } from "@/hooks/useBalance"; import { useTransactions, type Transaction } from "@/hooks/useTransactions"; import { useToast } from "@/hooks/use-toast"; const TelegramIcon = ({ className }: { className?: string }) => (  ); const LockedAccountScreen = ({ reason }: { reason: string | null }) => (
+Account Locked
+Your account has been locked due to a violation of our terms of service. Your security is our top priority. If you believe this is a mistake, please contact our support team.
+
+{reason && (
+Reason: {reason}
+
+)} Contact Support on Telegram
+We take account security seriously. All actions are logged and reviewed.
+
+); const Index = () => { const navigate = useNavigate(); const { toast } = useToast(); const [user, setUser] = useState(null); const [loading, setLoading] = useState(true); const [showWithdraw, setShowWithdraw] = useState(false); const [showMining, setShowMining] = useState(false); const [showBuyCoupon, setShowBuyCoupon] = useState(false); const [showUpgrade, setShowUpgrade] = useState(false); const [referralCode, setReferralCode] = useState(null); const [referralCount, setReferralCount] = useState(0); const [selectedTx, setSelectedTx] = useState(null); const [showBalance, setShowBalance] = useState(true); const [isLocked, setIsLocked] = useState(false); const [lockReason, setLockReason] = useState(null); const { balance, addMiningReward, withdrawAmount, canMine, miningCooldownRemaining, miningLevel, mineCountToday, getMiningReward, getDailyLimit, upgradeLevel, refetch } = useBalance(user?.id); const { transactions, refetch: refetchTransactions } = useTransactions(user?.id); useEffect(() => { const { data: { subscription } } = supabase.auth.onAuthStateChange( (_event, session) => { setUser(session?.user ?? null); setLoading(false); if (!session?.user) navigate("/auth"); else checkLocked(session.user.id); } ); supabase.auth.getSession().then(({ data: { session } }) => { setUser(session?.user ?? null); setLoading(false); if (!session?.user) navigate("/auth"); else checkLocked(session.user.id); }); return () => subscription.unsubscribe(); }, [navigate]); const checkLocked = async (userId: string) => { const { data } = await supabase .from("profiles") .select("is_locked, lock_reason") .eq("user_id", userId) .maybeSingle(); if (data?.is_locked) { setIsLocked(true); setLockReason(data.lock_reason); } // Update last_seen_at await supabase.from("profiles").update({ last_seen_at: new Date().toISOString() } as any).eq("user_id", userId); }; useEffect(() => { if (!user) return; const fetchReferralData = async () => { const { data: profile } = await supabase .from("profiles") .select("referral_code") .eq("user_id", user.id) .maybeSingle(); if (profile?.referral_code) setReferralCode(profile.referral_code); const { count } = await supabase .from("referrals") .select("*", { count: "exact", head: true }) .eq("referrer_id", user.id); setReferralCount(count || 0); }; fetchReferralData(); }, [user]); const handleLogout = async () => { await supabase.auth.signOut(); navigate("/auth"); }; const handleMined = async (amount: number) => { const success = await addMiningReward(amount); if (success) refetchTransactions(); return success; }; const handleWithdraw = async (amount: number, bankDetails: string) => { const success = await withdrawAmount(amount, bankDetails); if (success) refetchTransactions(); return success; }; const handleCopyReferral = () => { if (!referralCode) return; navigator.clipboard.writeText(referralCode); toast({ title: "Copied!", description: "Referral code copied to clipboard." }); }; const handleShareReferral = () => { if (!referralCode) return; const referralLink = `${window.location.origin}/auth?ref=${referralCode}`; const text = `Join Easy Pay Wallet and earn ₦5,000 bonus! Use my referral link:\n\n${referralLink}`; if (navigator.share) { navigator.share({ title: "Easy Pay Wallet", text, url: referralLink }); } else { navigator.clipboard.writeText(text); toast({ title: "Copied!", description: "Referral message copied to clipboard." }); } }; const getTransactionLabel = (type: string) => { switch (type) { case "mine": return "Mining Reward"; case "withdrawal": return "Withdrawal"; case "withdraw": return "Withdrawal"; case "referral": return "Referral Bonus"; case "aviator_bet": return "Aviator Bet"; case "aviator_win": return "Aviator Win"; default: return type; } }; const currencySymbol = "₦"; if (loading) { return (
+); } if (isLocked) { return ; } return (
+{/* OPay Warning Banner */}
+⚠️ DO NOT use OPay for purchasing coupon code! Use other banks, all other banks are accepted. OPay payments will NOT be confirmed. ⚠️      ⚠️ DO NOT use OPay for purchasing coupon code! Use other banks, all other banks are accepted. OPay payments will NOT be confirmed. ⚠️
+EasyPay
+{user && } navigate("/profile")} className="p-2 rounded-lg hover:bg-muted transition-colors text-muted-foreground"> 
+{/* Balance Card - Compact */}
+Available Balance
+
+{showBalance ? `${currencySymbol}${balance.toLocaleString()}.00` : "••••••"}
+setShowBalance(!showBalance)} className="p-0.5 rounded hover:bg-muted transition-colors text-muted-foreground"> {showBalance ? : }
+= 2 ? "bg-amber-500/20 text-amber-400" : "bg-primary/20 text-primary"}`}> Lvl {miningLevel} {miningLevel < 2 && ( setShowUpgrade(true)} className="text-primary text-[8px] hover:underline font-semibold"> Upgrade → )}
+setShowWithdraw(true)} className="px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-[10px] font-semibold flex items-center gap-1 hover:opacity-90 transition-all"> Withdraw
+{/* Action buttons */}
+setShowMining(true)} className="flex flex-col items-center gap-1.5 p-3 rounded-xl bg-card border border-border hover:border-primary/30 transition-all">
+Mine setShowBuyCoupon(true)} className="flex flex-col items-center gap-1.5 p-3 rounded-xl bg-card border border-border hover:border-primary/30 transition-all">
+Coupon navigate("/aviator")} className="flex flex-col items-center gap-1.5 p-3 rounded-xl bg-card border border-border hover:border-destructive/30 transition-all">
+Aviator navigate("/leaderboard")} className="flex flex-col items-center gap-1.5 p-3 rounded-xl bg-card border border-border hover:border-amber-500/30 transition-all">
+Leaders
+{/* Second row of actions */}
+Support {miningLevel < 2 && ( setShowUpgrade(true)} className="flex items-center gap-2 p-3 rounded-xl bg-card border border-amber-500/20 hover:border-amber-500/40 transition-all">
+Upgrade Lvl )}
+{/* Referral Section */}
+Invite & Earn ₦5,000
+{referralCount} referred
+Your Referral Code
+
+{referralCode || "..."}
+
+ 
+Both you and your friend earn ₦5,000 when they sign up!
+
+{/* Transactions */}
+Recent Transactions
+{transactions.length === 0 ? (
+No transactions yet
+
+) : (
+{transactions.map((tx: Transaction) => ( setSelectedTx(tx)} className="w-full glass rounded-xl p-3 flex items-center justify-between hover:border-primary/20 transition-all text-left">
+{getTransactionLabel(tx.type)}
+
+{new Date(tx.created_at).toLocaleDateString()}
+
+0 ? "text-primary" : "text-destructive"}`}> {tx.amount > 0 ? "+" : ""}{currencySymbol}{Math.abs(tx.amount).toLocaleString()}
+
+ ))}
+)}
+Terms of Service · Privacy Policy
+setShowWithdraw(false)} country="Nigeria" currencySymbol={currencySymbol} balance={balance} onWithdraw={handleWithdraw} /> setShowMining(false)} onMined={handleMined} currencySymbol={currencySymbol} canMine={canMine()} cooldownRemaining={miningCooldownRemaining()} miningLevel={miningLevel} miningReward={getMiningReward()} mineCountToday={mineCountToday} dailyLimit={getDailyLimit()} /> setShowBuyCoupon(false)} /> setShowUpgrade(false)} currentLevel={miningLevel} onUpgraded={() => { upgradeLevel(); refetch(); }} /> setSelectedTx(null)} transaction={selectedTx} userName={user?.user_metadata?.full_name || user?.email || "User"} /> {user && }
+); }; export default Index;
